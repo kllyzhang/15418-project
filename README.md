@@ -1,6 +1,6 @@
 # Parallel Sparse Triangular Solve
 
-[Proposal](reports/proposal.pdf) &middot; Milestone Report &middot; Final Report
+[Proposal](reports/proposal.pdf) &middot; [Milestone Report](reports/milestone.pdf) &middot; Final Report
 
 ## Summary
 
@@ -12,7 +12,7 @@ This project investigates parallel scheduling strategies for sparse triangular s
 ### Build
 
 Requires g++ with C++17 and OpenMP support.
-```
+```bash
 make csr-join   # reconstruct CSR matrices from git files (saves to data/input/cache/)
 make            # build executables
 make clean      # remove compiled objects and executables
@@ -21,17 +21,17 @@ make clean      # remove compiled objects and executables
 ### Run
 
 #### Convert matrix market (`.mtx`) files to binary CSR (`.csrbin`) format:
-```
+```bash
 ./bin/converter <path/to/input.mtx> <path/to/output.csrbin>
 ```
 
 #### Solve a sparse triangular system:
-```
+```bash
 ./bin/solver -f <path/to/input.csrbin> -n <num_threads> -m <solve_method>
 ```
 
 Example:
-```
+```bash
 ./bin/solver -f data/input/cache/apache2.csrbin -n 1 -m S
 ```
 
