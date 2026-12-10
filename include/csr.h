@@ -56,3 +56,35 @@ std::vector<double> matvec(
     const CSRMatrix& A, 
     const std::vector<double>& x
 );
+
+
+/** 
+ * @brief 
+ */
+inline uint32_t row_work(
+        const CSRMatrix& L,
+        uint32_t row) {
+    return L.row_ptr[row + 1] - L.row_ptr[row];
+}
+
+
+/** 
+ * @brief 
+ */
+inline double solve_row(
+        const CSRMatrix& L,
+        uint32_t row,
+        const double* b,
+        const double* x) {
+    uint32_t start = L.row_ptr[row];
+    uint32_t end = L.row_ptr[row + 1];
+
+    double t = b[row];
+
+    for (uint32_t k = start; k + 1 < end; k++) {
+        t -= L.values[k] * x[L.col_idx[k]];
+    }
+
+    return t / L.values[end - 1];
+}
+
