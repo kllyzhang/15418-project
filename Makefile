@@ -70,4 +70,4 @@ clean/output:
 	find data/output -mindepth 1 -delete
 
 handin: $(FILES)
-	tar cvf handin.tar $(FILES)
+	tar czf handin.tgz $(FILES)
