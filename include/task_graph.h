@@ -9,7 +9,7 @@ using NodeID = uint32_t;
 using NodeLists = std::vector<std::vector<NodeID>>;
 
 /** 
- * @brief 
+ * @brief directed task dependency graph representation
  */
 struct TaskGraph {
     NodeLists parents;
@@ -27,17 +27,17 @@ struct TaskGraph {
 };
 
 /** 
- * @brief 
- * @param[in] L
- * @return
+ * @brief constructs a row dependency graph from a lower-triangular matrix
+ * @param[in] L         lower-triangular matrix
+ * @return TaskGraph object
  */
 TaskGraph build_task_graph(const CSRMatrix& L);
 
 /** 
- * @brief 
- * @param[in] lists
- * @param[in] ptr
- * @param[in] data
+ * @brief flattens nested node lists into contiguous storage
+ * @param[in] lists     nested node lists
+ * @param[in] ptr       offsets into flattened node array
+ * @param[in] data      flattened node array
  * @return 
  */
 void flatten_lists(
