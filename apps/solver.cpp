@@ -1,6 +1,8 @@
 #include "csr.h"
 #include "sequential.h"
 #include "level.h"
+#include "sync_sparse.h"
+#include "barrier_list.h"
 
 #include <algorithm>
 #include <chrono>
@@ -13,20 +15,25 @@
 #include <variant>
 #include <vector>
 #include <unistd.h>
-
 #include <omp.h>
 
 #define ERROR_TOLERANCE 1e-8
 
 
 using SolverSchedule = std::variant<
-    LevelSchedule
+    std::monostate, 
+    LevelSchedule, 
+    SuperTasks, 
+    SyncSparseSchedule, 
+    BarrierListSchedule
 >;
 
 
 namespace SolveMethod {
     constexpr const char SEQUENTIAL = 'S';
     constexpr const char LEVELS = 'L';
+    constexpr const char WEIGHTED = 'W';
+    constexpr const char P2P = 'P';
     constexpr const char SYNC_SPARSE = 'Y';
     constexpr const char BARRIER_LIST = 'B';
 }
@@ -55,7 +62,7 @@ int main(int argc, char *argv[]) {
             std::cerr << "Usage: " << argv[0]
                       << " -f <path/to/input.csrbin> "
                       << "-n <num_threads> "
-                      << "-m <solve_method>\n";
+                      << "-m <solve_method (S|L|W|P|Y|B)>\n";
             exit(EXIT_FAILURE);
         }
     }
@@ -63,15 +70,18 @@ int main(int argc, char *argv[]) {
     if (input_path.empty() || num_threads <= 0 || 
         (solve_method != SolveMethod::SEQUENTIAL &&
          solve_method != SolveMethod::LEVELS &&
+         solve_method != SolveMethod::WEIGHTED &&
+         solve_method != SolveMethod::P2P &&
          solve_method != SolveMethod::SYNC_SPARSE &&
          solve_method != SolveMethod::BARRIER_LIST)) {
         std::cerr << "Usage: " << argv[0]
                   << " -f <path/to/input.csrbin> "
                   << "-n <num_threads> "
-                  << "-m <solve_method>\n";
+                  << "-m <solve_method (S|L|W|P|Y|B)>\n";
         exit(EXIT_FAILURE);
     }
 
+    omp_set_dynamic(0);
     omp_set_num_threads(num_threads);
 
     CSRMatrix L;
@@ -86,6 +96,8 @@ int main(int argc, char *argv[]) {
     std::vector<double> b = matvec(L, solution);
     std::vector<double> x;
 
+    auto prep_start = std::chrono::steady_clock::now();
+
     SolverSchedule schedule;
     switch (solve_method) {
     case SolveMethod::SEQUENTIAL:
@@ -93,19 +105,28 @@ int main(int argc, char *argv[]) {
     case SolveMethod::LEVELS:
         schedule = build_level_schedule(L);
         break;
-    case SolveMethod::SYNC_SPARSE:
-        std::cerr << "Solver failed: " 
-                  << SolveMethod::SYNC_SPARSE << " not yet implemented\n";
-        exit(EXIT_FAILURE);
+    case SolveMethod::WEIGHTED:
+        schedule = build_supertasks(L, build_level_schedule(L), num_threads);
+        break;
+    case SolveMethod::P2P:
+    case SolveMethod::SYNC_SPARSE: {
+        auto levels = build_level_schedule(L);
+        auto tasks = build_supertasks(L, levels, num_threads);
+        schedule = build_sync_sparse_schedule(
+            L, tasks, solve_method == SolveMethod::SYNC_SPARSE);
+        break;
+    }
     case SolveMethod::BARRIER_LIST:
-        std::cerr << "Solver failed: " 
-                  << SolveMethod::BARRIER_LIST << " not yet implemented\n";
-        exit(EXIT_FAILURE);
+        schedule = build_barrier_list_schedule(L, num_threads);
+        break;
     default:
         std::cerr << "Solver failed: " 
                   << "invalid solve_method " << solve_method << '\n';
         exit(EXIT_FAILURE);
     }
+
+    double prep_ms = std::chrono::duration<double, std::milli>(
+        std::chrono::steady_clock::now() - prep_start).count();
 
     double time_init = std::chrono::duration<double, std::milli>(
         std::chrono::steady_clock::now() - start_init).count();
@@ -119,14 +140,16 @@ int main(int argc, char *argv[]) {
     case SolveMethod::LEVELS:
         solve_level(L, b, x, std::get<LevelSchedule>(schedule));
         break;
+    case SolveMethod::WEIGHTED:
+        solve_level_weighted(L, b, x, std::get<SuperTasks>(schedule));
+        break;
+    case SolveMethod::P2P:
     case SolveMethod::SYNC_SPARSE:
-        std::cerr << "Solver failed: " 
-                  << SolveMethod::SYNC_SPARSE << " not yet implemented\n";
-        exit(EXIT_FAILURE);
+        solve_sync_sparse(L, b, x, std::get<SyncSparseSchedule>(schedule));
+        break;
     case SolveMethod::BARRIER_LIST:
-        std::cerr << "Solver failed: " 
-                  << SolveMethod::BARRIER_LIST << " not yet implemented\n";
-        exit(EXIT_FAILURE);
+        solve_barrier_list(L, b, x, std::get<BarrierListSchedule>(schedule));
+        break;
     default:
         std::cerr << "Solver failed: " 
                   << "invalid solve_method " << solve_method << '\n';
@@ -148,7 +171,19 @@ int main(int argc, char *argv[]) {
 
     bool is_correct = std::isfinite(max_error) && max_error < ERROR_TOLERANCE;
 
+    auto ax = matvec(L, x);
+    double rr = 0, bb = 0, ee = 0;
+    for (uint32_t i = 0; i < L.n; i++) {
+        rr += (ax[i] - b[i]) * (ax[i] - b[i]);
+        bb += b[i] * b[i];
+        ee += (x[i] - solution[i]) * (x[i] - solution[i]);
+    }
+    double relative_residual = bb ? std::sqrt(rr / bb) : std::sqrt(rr);
+    double relative_error = L.n ? std::sqrt(ee / L.n) : 0.0;
     std::cout << std::setprecision(10)
+              << "Prep ms: "              << prep_ms << '\n'
+              << "Relative error: "       << relative_error << '\n'
+              << "Relative residual: "    << relative_residual << '\n'
               << "Matrix:               " << input_path << '\n'
               << "Rows:                 " << L.n << '\n'
               << "Nonzeros:             " << L.num_non_zeroes() << '\n'
