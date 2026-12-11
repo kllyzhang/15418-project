@@ -1,39 +1,46 @@
-OS:=$(shell uname)
+OS := $(shell uname)
 MATRIX_DIR = data/input/matrices
 CACHE_DIR = data/input/cache
 CHUNK_SIZE = 40m
+FILES = Makefile \
+	include/*.h \
+	src/*.cpp \
+	apps/converter.cpp \
+	apps/solver.cpp
 
 CXX = g++
-CXXFLAGS = -Wall -O3 -std=c++17 -m64 -Iinclude -Xpreprocessor -fopenmp -Wno-unknown-pragmas
+CXXFLAGS = -Wall -O3 -std=c++17 -m64 -Iinclude
 ifeq ($(OS), Darwin)
+CXXFLAGS += -Xpreprocessor -fopenmp
 CXXFLAGS += -I/opt/homebrew/opt/libomp/include
-CXXFLAGS += -L/opt/homebrew/opt/libomp/lib 
-CXXFLAGS += -lomp
-CXXFLAGS += -Wno-unused-command-line-argument
+LDFLAGS += -L/opt/homebrew/opt/libomp/lib
+LDLIBS += -lomp
+else
+CXXFLAGS += -fopenmp
+LDFLAGS += -fopenmp
 endif
 
-.PHONY: all clean split-csr join-csr
+SOLVER_OBJS = build/csr.o build/sequential.o build/level.o \
+              build/task_graph.o build/sync_sparse.o build/barrier_list.o
+
+.PHONY: all clean split-csr join-csr clean/output handin
 
 all: bin/converter bin/solver
 
 bin/converter: apps/converter.cpp build/csr.o
 	@mkdir -p bin
-	$(CXX) $(CXXFLAGS) -o $@ $^
+	$(CXX) $(CXXFLAGS) $(LDFLAGS) -o $@ $^ $(LDLIBS)
 
-bin/solver: apps/solver.cpp build/csr.o build/sequential.o build/level.o
+bin/solver: apps/solver.cpp $(SOLVER_OBJS)
 	@mkdir -p bin
-	$(CXX) $(CXXFLAGS) -o $@ $^
+	$(CXX) $(CXXFLAGS) $(LDFLAGS) -o $@ $^ $(LDLIBS)
 
-build/csr.o: src/csr.cpp include/csr.h
-	@mkdir -p build
+build/%.o: src/%.cpp	
+	@mkdir -p $(@D)
 	$(CXX) $(CXXFLAGS) -c $< -o $@
 
-build/sequential.o: src/sequential.cpp include/sequential.h include/csr.h
-	@mkdir -p build
-	$(CXX) $(CXXFLAGS) -c $< -o $@
-
-build/level.o: src/level.cpp include/level.h include/csr.h
-	@mkdir -p build
+build/apps/%.o: apps/%.cpp
+	@mkdir -p $(@D)
 	$(CXX) $(CXXFLAGS) -c $< -o $@
 
 split-csr:
@@ -58,3 +65,9 @@ join-csr:
 
 clean:
 	rm -rf build bin
+
+clean/output:
+	find data/output -mindepth 1 -delete
+
+handin: $(FILES)
+	tar cvf handin.tar $(FILES)
