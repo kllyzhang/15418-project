@@ -4,7 +4,9 @@ bin/
 build/
 data/input/cache
 data/input/suite_sparse_mtx/
+reports/final/
 reports/milestone/
+reports/poster/
 reports/proposal/
 *.o
 *.d

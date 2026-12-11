@@ -1,6 +1,6 @@
 # Parallel Sparse Triangular Solve
 
-[Proposal](reports/proposal.pdf) &middot; [Milestone Report](reports/milestone.pdf) &middot; Final Report
+[Proposal](reports/proposal.pdf) &middot; [Milestone Report](reports/milestone.pdf) &middot; [Final Report](reports/final.pdf)
 
 ## Summary
 
@@ -39,8 +39,8 @@ Flags:
 | Flag | Description |
 |---|---|
 | `-f` | Path to input (.csrbin) file |
-| `-n` | Number of OpenMP threads (>0)
-| `-m` | Solving method: `S` (Sequential); `L` (Levels Synchronization); `Y` (Synchronization sparsification); `B` (Barrier List)
+| `-n` | Number of OpenMP threads (>0) |
+| `-m` | Solving method: `S` (Sequential); `L` (Level Synchronization); `W` (Weighted Level Synchronization); `P` (Point-to-Point Synchronization); `Y` (Synchronization Sparsification); `B` (Barrier List) |
 
 
 ## Code Structure
