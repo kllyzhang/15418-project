@@ -59,7 +59,10 @@ std::vector<double> matvec(
 
 
 /** 
- * @brief 
+ * @brief returns the number of non-zeroes in a row
+ * @param[in] L         lower-triangular matrix
+ * @param[in] row       row index
+ * @return number of non-zeroes in a row
  */
 inline uint32_t row_work(
         const CSRMatrix& L,
@@ -69,7 +72,12 @@ inline uint32_t row_work(
 
 
 /** 
- * @brief 
+ * @brief solves a single row using forward substitution
+ * @param[in] L         lower-triangular matrix
+ * @param[in] row       row index
+ * @param[in] b         dense vector
+ * @param[in] x         output vector
+ * @return solution value for the row
  */
 inline double solve_row(
         const CSRMatrix& L,
